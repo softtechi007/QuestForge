@@ -152,3 +152,28 @@ QuestForge is an educational project where each "level" introduces a new OOP con
   - Demonstrated **runtime behavior swapping**: enemies receive their AI strategy via dependency injection, allowing new AI behaviors to be added without modifying the `Enemy` class
 - Implemented the **State Pattern** in `patterns/state.py` to replace scattered, combinatory boolean flags (`is_player_turn`, `is_enemy_turn`) with a strict, explicit state model
   - Created `BattleState` Enum defining all valid battle phases (IDLE, PLAYER_TURN, ENEMY_TURN, RESOLUTION,
+
+
+### Level 14: Behavioral Patterns II — Observer & Command ✅
+- Solved **tangled cross-cutting systems** (achievements, combat logging) and the **lack of undo** using the **Observer** and **Command** behavioral patterns
+- Decoupled "something happened" from "what to do about it": combat code just publishes an event and never knows who is listening
+- Implemented the **Observer Pattern** in `patterns/observer.py`
+  - Created `GameEvent` dataclass carrying a `type` string and a `payload` dict
+  - Created `Observer` Abstract Base Class defining the `on_event(event)` contract
+  - Created `EventBus` (the Subject) with `subscribe()` and `publish()` methods, holding a list of registered observers
+  - Implemented **CombatLogger**: prints a readable `[LOG]` line for every event
+  - Implemented **AchievementTracker**: listens for `ENEMY_DEFEATED` and unlocks "First Blood" once, using a `set` to prevent duplicate unlocks
+- Demonstrated **Open/Closed Principle**: new observers (sound effects, stats, UI) can be added with zero changes to combat logic
+- Wired `EventBus.publish(GameEvent("ENEMY_DEFEATED", {...}))` into `Character.take_damage()` for when HP reaches 0, so the domain emits events without depending on any concrete listener
+- Implemented the **Command Pattern** in `patterns/command.py`
+  - Created `Command` Abstract Base Class defining the `execute()` and `undo()` contract
+  - Implemented **AttackCommand**: stores attacker, target, and the exact `damage_dealt` at execution time so `undo()` can reverse it precisely
+  - Implemented **CommandHistory**: an invoker that runs commands and pushes them onto an undo stack; `undo_last()` pops and reverses the most recent one
+- Turned actions into **first-class objects**, enabling an undo stack, replay log, or queued actions, none of which are possible when `attack()` is just a plain function call
+- Verified the checkpoint: ran three `AttackCommand`s through `CommandHistory`, undid the last two, and confirmed HP was restored correctly
+- Documented **common mistakes**:
+  - Observers that mutate game state (observers should only *react*; mutation belongs to Commands and domain methods)
+  - Commands that don't store enough data to `undo()` correctly (e.g., forgetting to save the exact `damage_dealt` before healing back)
+- Showed how the two patterns complement each other: Commands change state, Observers react to the resulting events
+- Established foundation for Level 15 (Persistence & Serialization) and Level 17, where the main battle loop publishes events and runs all player/enemy actions as Commands
+- Documented **production use cases**: Observer in UI frameworks and pub-sub message brokers (Kafka/RabbitMQ), Command in text-editor undo/redo, task queues, and transaction logs
