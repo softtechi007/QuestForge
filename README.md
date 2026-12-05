@@ -177,3 +177,17 @@ QuestForge is an educational project where each "level" introduces a new OOP con
 - Showed how the two patterns complement each other: Commands change state, Observers react to the resulting events
 - Established foundation for Level 15 (Persistence & Serialization) and Level 17, where the main battle loop publishes events and runs all player/enemy actions as Commands
 - Documented **production use cases**: Observer in UI frameworks and pub-sub message brokers (Kafka/RabbitMQ), Command in text-editor undo/redo, task queues, and transaction logs
+
+### Level 15: Persistence & Serialization ✅
+- Solved the **"goldfish memory" problem** where all game progress vanishes the moment the script terminates
+- Implemented **Serialization** (converting live, in-memory object graphs into flat, storable dictionaries) and **Deserialization** (rebuilding live objects from those dictionaries)
+- Created `infra/serializer.py` to handle the translation logic, keeping domain classes (`Character`, `Warrior`, etc.) completely pure and unaware of file I/O or JSON formatting
+- Implemented a `_CLASS_MAP` lookup dictionary to dynamically resolve string class names (e.g., `"Warrior"`) back into actual Python classes during deserialization
+- Demonstrated a senior-level deserialization technique: briefly bypassing encapsulation (`character._health = data["health"]`) to restore exact state without triggering validation or clamping logic that might alter the saved data
+- Extended the `QuestForgeAPI` Facade (from Level 12) with `save()` and `load()` methods, wiring the new Serializer to the existing `SaveAdapter` infrastructure
+- Proved the **Separation of Concerns**: The Facade orchestrates *what* to save (turn count, party list), the Serializer handles *how* to translate individual objects, and the Adapter handles *where* to store it (Disk vs RAM)
+- Satisfied the **Single Responsibility Principle (SRP)**: `Character` only manages health and attack math; `infra/serializer.py` only manages data translation; `infra/save_adapter.py` only manages file/disk operations
+- Avoided the **"Double Serialization" trap**: Ensured the serializer returns pure Python dictionaries, leaving the final `json.dumps()` conversion strictly to the `JsonFileAdapter`
+- Wrote a comprehensive checkpoint in `play.py` that damages characters, saves to disk, simulates a fresh script execution (new API instance), loads from disk, and asserts that the restored HP values match the damaged state exactly
+- Established the foundation for Level 17, where the main CLI will feature a "Save Game" and "Load Game" menu option
+- Documented **production use cases**: In enterprise systems, this exact pattern is used to map domain entities to Database rows (ORMs like Entity Framework or SQLAlchemy), and in microservices to serialize objects into JSON payloads for Kafka/RabbitMQ message brokers
