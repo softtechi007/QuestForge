@@ -191,3 +191,22 @@ QuestForge is an educational project where each "level" introduces a new OOP con
 - Wrote a comprehensive checkpoint in `play.py` that damages characters, saves to disk, simulates a fresh script execution (new API instance), loads from disk, and asserts that the restored HP values match the damaged state exactly
 - Established the foundation for Level 17, where the main CLI will feature a "Save Game" and "Load Game" menu option
 - Documented **production use cases**: In enterprise systems, this exact pattern is used to map domain entities to Database rows (ORMs like Entity Framework or SQLAlchemy), and in microservices to serialize objects into JSON payloads for Kafka/RabbitMQ message brokers
+
+## Level 16: Testing OOP Code
+
+### What We Built
+A comprehensive automated test suite that verifies the QuestForge engine works correctly. Tests are organized by concern:
+- `test_character.py` - Domain logic (health, damage, healing, debuffs)
+- `test_patterns.py` - Design patterns (Factory, Strategy, Command)
+- `test_infra.py` - Infrastructure (persistence with Adapter pattern)
+
+### How to Run Tests
+```bash
+# Run all tests with verbose output
+pytest -v
+
+# Run a specific test file
+pytest tests/test_patterns.py -v
+
+# Run a single test
+pytest tests/test_patterns.py::test_command_history_undo -v
