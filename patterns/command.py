@@ -1,5 +1,7 @@
 from abc import ABC, abstractmethod
 
+from domain.exceptions import QuestForgeError
+
 
 class Command(ABC):
     @abstractmethod
@@ -22,6 +24,29 @@ class AttackCommand(Command):
 
     def undo(self) -> None:
         self.target.heal(self.damage_dealt)
+
+
+class UseItemCommand(Command):
+    def __init__(self, character, item_index, inventory):
+        self.character = character
+        self.item_index = item_index
+        self.inventory = inventory
+
+    def execute(self):
+        if not self.character.is_alive:
+            raise QuestForgeError(f"{self.character.name} is dead and cannot use items!")
+        
+        try:
+            result = self.inventory.use(self.item_index, self.character)
+            
+            from patterns.observer import event_bus, GameEvent
+            event_bus.publish(GameEvent("ITEM_USED", {
+                "character": self.character.name,
+                "result": result
+            }))
+        except Exception as e:
+            raise QuestForgeError(f"Failed to use item: {e}")
+
 
 
 class CommandHistory:

@@ -210,3 +210,31 @@ pytest tests/test_patterns.py -v
 
 # Run a single test
 pytest tests/test_patterns.py::test_command_history_undo -v
+```
+
+## Level 17: THE BIG REVEAL: Full Integration ✅
+
+### What We Built
+The final composition root (`play.py`) that wires all 16 patterns together into a complete, runnable RPG battle engine. This level had **no new concepts** — only integration, debugging, and making the system feel like *our own* game.
+
+### Key Deliverables
+- `play.py` — Composition Root that orchestrates the full game loop (State + Command + Observer + Facade)
+- Multi-enemy encounter (Orc Chief + Goblin Scout) with focus-fire targeting strategy
+- `UseItemCommand` — new Command for mid-battle item usage via `Inventory`
+- Auto-heal logic — characters drink HealthPotions when HP drops below 50%
+- Event-driven combat logging (`[LOG] Bram attacks Orc Chief for 18 damage!`)
+- Achievement tracking via Observer (`🏆 Achievement unlocked: First Blood!`)
+- End-to-end save via Facade + Adapter (`savegame.json`)
+
+### Integration Bugs Squashed
+- Fixed illegal state transition (`PLAYER_TURN → VICTORY`) — let `RESOLUTION` handle victory checks
+- Fixed AI targeting dead characters — added `is_alive` filter in `AggressiveAI`
+- Fixed encapsulation leak — changed `__max_health` (private) to `_max_health` + `@property` getter
+- Aligned interface contracts (`on_event` vs `update`, `payload` vs `data`)
+
+### How to Run
+```bash
+# Run the full game
+python play.py
+
+  

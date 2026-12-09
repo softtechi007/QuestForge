@@ -1,77 +1,94 @@
 from patterns.facade import QuestForgeAPI
 from infra.save_adapter import JsonFileAdapter
+from patterns.state import BattleStateMachine, BattleState
+from patterns.strategy import AggressiveAI
+from patterns.command import AttackCommand, CommandHistory, UseItemCommand
+from patterns.observer import EventBus, CombatLogger, AchievementTracker, GameEvent
+from patterns.creational import EnemyBuilder
+from domain.exceptions import QuestForgeError
 
-def run_checkpoint():
-    print("="*60)
-    print("LEVEL 15 CHECKPOINT: PERSISTENCE & SERIALIZATION")
-    print("="*60)
 
-    # ==========================================
-    # PHASE 1: PLAY, DAMAGE, AND SAVE
-    # ==========================================
-    print("\n[PHASE 1] Starting a new game and taking damage...")
-    
-    # 1. Initialize the API with a JSON file adapter
-    save_file = "questforge_save.json"
-    api = QuestForgeAPI(save_adapter=JsonFileAdapter(save_file))
-    
-    # 2. Create a party of 3 characters (Notice we only pass strings!)
-    api.new_game([
-        ("Warrior", "Bram"),
-        ("Mage", "Elara"),
-        ("Rogue", "Shadow")
-    ])
-    
-    # 3. Damage them slightly (simulating a battle round)
-    api.manager.party[0].take_damage(20)  # Bram takes 20 damage
-    api.manager.party[1].take_damage(35)  # Elara takes 35 damage
-    api.manager.party[2].take_damage(15)  # Shadow takes 15 damage
-    
-    print("HP after taking damage:")
-    for char in api.manager.party:
-        print(f"  - {char.name}: {char.health} HP")
+def main():
+    api = QuestForgeAPI(JsonFileAdapter())
+    api.new_game([("warrior", "Bram"), ("mage", "Sylla")])
 
-    # 4. Save the game to disk
-    api.save()
-    print(f"\n✅ Game saved to '{save_file}'!")
+    enemy1 = (EnemyBuilder("Orc Chief").with_health(150)
+              .with_attack(20).with_loot(["GreatAxe"]).build())
+    enemy1.ai_strategy = AggressiveAI()
 
-    # ==========================================
-    # PHASE 2: SIMULATE QUITTING AND RELOADING
-    # ==========================================
-    print("\n" + "="*60)
-    print("[PHASE 2] SIMULATING: Player quits and restarts the game...")
-    print("="*60 + "\n")
+    enemy2 = (EnemyBuilder("Goblin Scout").with_health(50)
+              .with_attack(10).with_loot(["Dagger"]).build())
+    enemy2.ai_strategy = AggressiveAI()
 
-    # 5. Create a BRAND NEW API instance (simulating a fresh script run)
-    # Notice we DO NOT call new_game() here!
-    loaded_api = QuestForgeAPI(save_adapter=JsonFileAdapter(save_file))
-    
-    # 6. Load the game from disk
-    loaded_api.load()
-    print("Game loaded from disk!\n")
+    enemies = [enemy1, enemy2]
 
-    # ==========================================
-    # PHASE 3: VERIFICATION
-    # ==========================================
-    print("Loaded HP:")
-    for char in loaded_api.manager.party:
-        print(f"  - {char.name}: {char.health} HP")
+    bus = EventBus()
+    bus.subscribe(CombatLogger())
+    tracker = AchievementTracker()
+    bus.subscribe(tracker)
 
-    print("\n--- VERIFICATION ---")
-    match = True
-    for i in range(3):
-        original_hp = api.manager.party[i].health
-        loaded_hp = loaded_api.manager.party[i].name # Wait, we want HP!
-        loaded_hp = loaded_api.manager.party[i].health
+    history = CommandHistory()
+    battle = BattleStateMachine()
+    battle.transition(BattleState.PLAYER_TURN)
+
+    party = api.manager.party
+    round_num = 0
+
+    while battle.state not in (BattleState.VICTORY, BattleState.DEFEAT):
+        round_num += 1
+        print(f"\n--- Round {round_num} ---")
         
-        if original_hp == loaded_hp:
-            print(f"✅ {loaded_api.manager.party[i].name}: {loaded_hp} HP (Matches original)")
-        else:
-            print(f"❌ {loaded_api.manager.party[i].name}: {loaded_hp} HP (Expected {original_hp})")
-            match = False
+        if battle.state == BattleState.PLAYER_TURN:
+            # Auto-use health potion if HP < 50%
+            for member in party:
+                if member.is_alive and member.health < (member.max_health * 0.5):
+                    try:
+                        potion_index = next((i for i, item in enumerate(member.inventory.list_items()) if item == "HealthPotion"), None)
+                        if potion_index is not None:
+                            history.run(UseItemCommand(member, potion_index, member.inventory))
+                    except QuestForgeError:
+                        pass
             
-    if match:
-        print("\n🎉 CHECKPOINT PASSED: Live object graph perfectly restored from disk!")
+            # Attack phase
+            for member in party:
+                target = next((e for e in enemies if e.is_alive), None)
+                if not target:
+                    break
+                
+                try:
+                    history.run(AttackCommand(member, target))
+                except QuestForgeError as e:
+                    print(f"Action failed: {e}")
+                
+                if not target.is_alive:
+                    bus.publish(GameEvent("ENEMY_DEFEATED", {"name": target.name}))
+            
+            # ALWAYS transition to ENEMY_TURN (NO early exit to VICTORY!)
+            battle.transition(BattleState.ENEMY_TURN)
+
+        elif battle.state == BattleState.ENEMY_TURN:
+            for current_enemy in enemies:
+                if current_enemy.is_alive:
+                    target = current_enemy.ai_strategy.choose_target([], party)
+                    history.run(AttackCommand(current_enemy, target))
+            battle.transition(BattleState.RESOLUTION)
+
+        elif battle.state == BattleState.RESOLUTION:
+            if all(not p.is_alive for p in party):
+                battle.transition(BattleState.DEFEAT)
+            elif all(not e.is_alive for e in enemies):
+                battle.transition(BattleState.VICTORY)
+            else:
+                battle.transition(BattleState.PLAYER_TURN)
+        
+        print(f"Party: {[f'{p.name} (HP: {p.health}, ATK: {p.attack_power})' for p in party]}")
+        for enemy in enemies:
+            print(f"Enemy: {enemy.name} (HP: {enemy.health}, ATK: {enemy.attack_power})")
+
+    print("\nVICTORY!" if battle.state == BattleState.VICTORY else "\nDEFEAT...")
+    api.save()
+    print(f"Game saved. Achievements: {tracker.unlocked}")
+
 
 if __name__ == "__main__":
-    run_checkpoint()
+    main()
