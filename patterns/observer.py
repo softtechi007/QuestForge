@@ -27,8 +27,13 @@ class EventBus:
 
 
 class CombatLogger(Observer):
-    def on_event(self, event: GameEvent) -> None:
-        print(f"[LOG] {event.type}: {event.payload}")
+    def on_event(self, event: GameEvent):
+        if event.type == "ENEMY_DEFEATED":
+            print(f"[LOG] ENEMY_DEFEATED: {event.payload}")
+        elif event.type == "ATTACK":
+            print(f"[LOG] {event.payload['attacker']} attacks {event.payload['target']} for {event.payload['damage']} damage!")
+        elif event.type == "ITEM_USED":
+            print(f"[LOG] {event.payload['result']}")  # Print the result message from the item
 
 
 class AchievementTracker(Observer):
@@ -36,7 +41,6 @@ class AchievementTracker(Observer):
         self.unlocked: set[str] = set()
 
 
-    def on_event(self, event: GameEvent) -> None:
-        if event.type == "ENEMY_DEFEATED" and "First Blood" not in self.unlocked:
+    def on_event(self, event: GameEvent):  # Make sure this is 'on_event', not 'update'
+        if event.type == "ENEMY_DEFEATED":
             self.unlocked.add("First Blood")
-            print("🏆 Achievement unlocked: First Blood!")

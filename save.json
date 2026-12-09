@@ -1,0 +1,17 @@
+{
+  "turn_count": 0,
+  "party": [
+    {
+      "type": "Warrior",
+      "name": "Bram",
+      "health": 120,
+      "attack_power": 18
+    },
+    {
+      "type": "Mage",
+      "name": "Sylla",
+      "health": 0,
+      "attack_power": 10
+    }
+  ]
+}
