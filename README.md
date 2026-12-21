@@ -236,5 +236,21 @@ The final composition root (`play.py`) that wires all 16 patterns together into 
 ```bash
 # Run the full game
 python play.py
-
+```
   
+## Level 18: Architecture & Design Document ✅
+
+### What We Built
+[`ARCHITECTURE.md`](ARCHITECTURE.md), a design document covering what QuestForge does, how its components connect, why each pattern is used, the trade-offs, and how to extend it.
+
+### Fixes Found While Verifying the Document
+- AI strategies now ignore dead characters
+- Dead characters can no longer attack
+- Undoing an attack restores only the HP actually lost
+- `UseItemCommand` now works and can be undone
+- Buffs now apply damage and healing to the wrapped character
+- `EnemyBuilder` now sets enemy max HP and adds loot item by item
+- Cleric characters can now be saved and loaded
+
+### Lesson Learned
+Passing tests don't prove the documentation is true. Checking each claim against the code exposed bugs the earlier tests missed.

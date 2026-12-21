@@ -1,7 +1,5 @@
-from domain.classes import Warrior, Mage, Rogue
+from domain.classes import CHARACTER_CLASSES
 
-
-_CLASS_MAP = {"Warrior": Warrior, "Mage": Mage, "Rogue": Rogue}
 
 def character_to_dict(character) -> dict:
     return {
@@ -11,9 +9,10 @@ def character_to_dict(character) -> dict:
         "attack_power": character.attack_power,
     }
 
+
 def character_from_dict(data: dict):
-    cls = _CLASS_MAP[data["type"]]
+    cls = CHARACTER_CLASSES[data["type"].lower()]
     character = cls(data["name"])
-    character._health = data["health"]          
+    character._health = data["health"]
     character.attack_power = data["attack_power"]
     return character

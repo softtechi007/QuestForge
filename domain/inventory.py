@@ -23,3 +23,10 @@ class Inventory:
 
     def list_items(self) -> list[str]:
         return [type(i).__name__ for i in self._items]
+    
+    
+    def get(self, index):
+        try:
+            return self._items[index]
+        except IndexError:
+            raise InventoryEmptyError(f"No item at index {index}")

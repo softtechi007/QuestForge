@@ -50,3 +50,5 @@ class Cleric(Character):
         heal_amount = 30  # Amount of health restored
         target.heal(heal_amount)
         return f"{self.name} casts Heal! {target.name} recovers {heal_amount} HP. (HP: {target.health})"
+
+CHARACTER_CLASSES = {c.__name__.lower(): c for c in (Warrior, Mage, Rogue, Cleric)}

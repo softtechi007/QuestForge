@@ -1,26 +1,42 @@
-from patterns.facade import QuestForgeAPI
+from domain.exceptions import QuestForgeError
+from domain.items import HealthPotion
 from infra.save_adapter import JsonFileAdapter
+from patterns.command import AttackCommand, CommandHistory, UseItemCommand
+from patterns.creational import EnemyBuilder
+from patterns.facade import QuestForgeAPI
+from patterns.observer import EventBus, CombatLogger, AchievementTracker, GameEvent
 from patterns.state import BattleStateMachine, BattleState
 from patterns.strategy import AggressiveAI
-from patterns.command import AttackCommand, CommandHistory, UseItemCommand
-from patterns.observer import EventBus, CombatLogger, AchievementTracker, GameEvent
-from patterns.creational import EnemyBuilder
-from domain.exceptions import QuestForgeError
+
+
+def build_enemy(name, health, attack):
+    enemy = EnemyBuilder(name).with_health(health).with_attack(attack).build()
+    enemy.ai_strategy = AggressiveAI()
+    return enemy
+
+
+def attack(history, bus, attacker, target):
+    command = AttackCommand(attacker, target)
+    try:
+        history.run(command)
+    except QuestForgeError as e:
+        print(f"Action failed: {e}")
+        return
+    bus.publish(GameEvent("ATTACK", {
+        "attacker": attacker.name,
+        "target": target.name,
+        "damage": command.damage_dealt,
+    }))
 
 
 def main():
     api = QuestForgeAPI(JsonFileAdapter())
     api.new_game([("warrior", "Bram"), ("mage", "Sylla")])
+    party = api.manager.party
+    for member in party:
+        member.inventory.add(HealthPotion())
 
-    enemy1 = (EnemyBuilder("Orc Chief").with_health(150)
-              .with_attack(20).with_loot(["GreatAxe"]).build())
-    enemy1.ai_strategy = AggressiveAI()
-
-    enemy2 = (EnemyBuilder("Goblin Scout").with_health(50)
-              .with_attack(10).with_loot(["Dagger"]).build())
-    enemy2.ai_strategy = AggressiveAI()
-
-    enemies = [enemy1, enemy2]
+    enemies = [build_enemy("Orc Chief", 150, 20), build_enemy("Goblin Scout", 50, 10)]
 
     bus = EventBus()
     bus.subscribe(CombatLogger())
@@ -31,59 +47,41 @@ def main():
     battle = BattleStateMachine()
     battle.transition(BattleState.PLAYER_TURN)
 
-    party = api.manager.party
-    round_num = 0
-
     while battle.state not in (BattleState.VICTORY, BattleState.DEFEAT):
-        round_num += 1
-        print(f"\n--- Round {round_num} ---")
-        
         if battle.state == BattleState.PLAYER_TURN:
-            # Auto-use health potion if HP < 50%
+            print(f"\n--- Round {api.manager.next_turn()} ---")
             for member in party:
-                if member.is_alive and member.health < (member.max_health * 0.5):
-                    try:
-                        potion_index = next((i for i, item in enumerate(member.inventory.list_items()) if item == "HealthPotion"), None)
-                        if potion_index is not None:
-                            history.run(UseItemCommand(member, potion_index, member.inventory))
-                    except QuestForgeError:
-                        pass
-            
-            # Attack phase
-            for member in party:
+                if not member.is_alive:
+                    continue
+                potions = member.inventory.list_items()
+                if member.health < member.max_health * 0.5 and "HealthPotion" in potions:
+                    index = potions.index("HealthPotion")
+                    history.run(UseItemCommand(member, index, member.inventory, bus))
+
                 target = next((e for e in enemies if e.is_alive), None)
-                if not target:
+                if target is None:
                     break
-                
-                try:
-                    history.run(AttackCommand(member, target))
-                except QuestForgeError as e:
-                    print(f"Action failed: {e}")
-                
+                attack(history, bus, member, target)
                 if not target.is_alive:
                     bus.publish(GameEvent("ENEMY_DEFEATED", {"name": target.name}))
-            
-            # ALWAYS transition to ENEMY_TURN (NO early exit to VICTORY!)
             battle.transition(BattleState.ENEMY_TURN)
 
         elif battle.state == BattleState.ENEMY_TURN:
-            for current_enemy in enemies:
-                if current_enemy.is_alive:
-                    target = current_enemy.ai_strategy.choose_target([], party)
-                    history.run(AttackCommand(current_enemy, target))
+            for enemy in enemies:
+                if enemy.is_alive and any(p.is_alive for p in party):
+                    target = enemy.ai_strategy.choose_target([], party)
+                    attack(history, bus, enemy, target)
             battle.transition(BattleState.RESOLUTION)
 
         elif battle.state == BattleState.RESOLUTION:
+            for c in party + enemies:
+                print(f"{c.name}: {c.health}/{c.max_health} HP")
             if all(not p.is_alive for p in party):
                 battle.transition(BattleState.DEFEAT)
             elif all(not e.is_alive for e in enemies):
                 battle.transition(BattleState.VICTORY)
             else:
                 battle.transition(BattleState.PLAYER_TURN)
-        
-        print(f"Party: {[f'{p.name} (HP: {p.health}, ATK: {p.attack_power})' for p in party]}")
-        for enemy in enemies:
-            print(f"Enemy: {enemy.name} (HP: {enemy.health}, ATK: {enemy.attack_power})")
 
     print("\nVICTORY!" if battle.state == BattleState.VICTORY else "\nDEFEAT...")
     api.save()
