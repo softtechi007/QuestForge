@@ -1,6 +1,7 @@
 from abc import ABC, abstractmethod
 
-from domain.exceptions import QuestForgeError
+from domain.exceptions import QuestForgeError, DeadCharacterError
+from patterns.observer import GameEvent
 
 
 class Command(ABC):
@@ -16,37 +17,35 @@ class AttackCommand(Command):
         self.target = target
         self.damage_dealt = 0
 
-
     def execute(self) -> None:
-        self.damage_dealt = self.attacker.attack_power
-        self.target.take_damage(self.damage_dealt)
-
+        if not self.attacker.is_alive:
+            raise DeadCharacterError(f"{self.attacker.name} is dead and cannot act")
+        before = self.target.health
+        self.target.take_damage(self.attacker.attack_power)
+        self.damage_dealt = before - self.target.health
 
     def undo(self) -> None:
         self.target.heal(self.damage_dealt)
 
 
 class UseItemCommand(Command):
-    def __init__(self, character, item_index, inventory):
+    def __init__(self, character, item_index, inventory, bus=None):
         self.character = character
         self.item_index = item_index
-        self.inventory = inventory
+        self.inventory, self.bus = inventory, bus
 
     def execute(self):
         if not self.character.is_alive:
-            raise QuestForgeError(f"{self.character.name} is dead and cannot use items!")
-        
-        try:
-            result = self.inventory.use(self.item_index, self.character)
-            
-            from patterns.observer import event_bus, GameEvent
-            event_bus.publish(GameEvent("ITEM_USED", {
-                "character": self.character.name,
-                "result": result
-            }))
-        except Exception as e:
-            raise QuestForgeError(f"Failed to use item: {e}")
+            raise DeadCharacterError(f"{self.character.name} is dead")
+        self.hp_before = self.character.health
+        self.item = self.inventory.get(self.item_index)
+        result = self.inventory.use(self.item_index, self.character)
+        if self.bus:
+            self.bus.publish(GameEvent("ITEM_USED", {"result": result}))
 
+    def undo(self):
+        self.character._health = self.hp_before
+        self.inventory.add(self.item)
 
 
 class CommandHistory:

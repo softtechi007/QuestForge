@@ -24,6 +24,15 @@ class CharacterBuff(Character):
 
     def special_ability(self, target):
         return self._wrapped.special_ability(target)
+    
+    def take_damage(self, amount):
+        return self._wrapped.take_damage(amount)
+    
+    def heal(self, amount): 
+        return self._wrapped.heal(amount)
+    
+    def add_defense(self, amount): 
+        return self._wrapped.add_defense(amount)
 
 
 
@@ -51,11 +60,18 @@ class PoisonDebuff(CharacterBuff):
 
 
 class ShieldBuff(CharacterBuff):
+
+    def __init__(self, wrapped, charges=1):
+        super().__init__(wrapped)
+        self.charges = charges
+
     @property
     def defense(self):
-        # Apply the 50% increase to whatever the underlying defense is
-        return int(self._wrapped.defense + 1)  # Increase defense by 1 charge
-
-
-    def __repr__(self):
-        return f"Shielded({self._wrapped.name}, Charges: {self.defense})"
+        return self._wrapped.defense + self.charges
+    
+    
+    def take_damage(self, amount):
+        if self.charges > 0:
+            self.charges -= 1
+            return f"{self.name}'s shield blocks the attack!"
+        return super().take_damage(amount)
